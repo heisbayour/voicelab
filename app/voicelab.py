@@ -880,6 +880,7 @@ def cmd_update(a):
           "-Update", "-InstallDir", str(INSTALL), "-Workspace", str(WS)]
     if install_info().get("no_path"):
         ps.append("-NoPath")
+    sys.stdout.flush()
     sys.exit(subprocess.run(ps).returncode)
 
 

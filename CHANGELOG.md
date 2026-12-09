@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `voicelab update` prints its own lines before the installer's (output order).
+
 ## 0.1.0 (9 Dec 2026)
 
 First build for friends (roadmap stage 2).

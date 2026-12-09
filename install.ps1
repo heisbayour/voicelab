@@ -40,7 +40,7 @@ $Weights = @("ve.safetensors", "t3_cfg.safetensors", "s3gen.safetensors", "token
 # Measured on a clean install (see GUIDE): torch CPU wheels, then everything else.
 $TorchGB = 0.21
 $PackagesGB = 0.25
-$VenvDiskGB = 1.9
+$VenvDiskGB = 2.3
 
 function Say([string]$msg) { Write-Host $msg }
 function Step([string]$msg) { Write-Host ""; Write-Host "== $msg" -ForegroundColor Cyan }

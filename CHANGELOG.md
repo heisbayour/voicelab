@@ -3,6 +3,7 @@
 ## Unreleased
 
 - `voicelab update` prints its own lines before the installer's (output order).
+- Installer: disk space estimate for the Python environment measured at 2.3 GB (was 1.9).
 
 ## 0.1.0 (9 Dec 2026)
 

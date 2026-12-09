@@ -104,7 +104,7 @@ The clip is saved as `references\ref_001.wav` in your workspace and becomes your
 
 Outputs go to `VoiceLab\outputs\<date>\` in your workspace, as 48 kHz, 24-bit WAV files at YouTube loudness (-14 LUFS). A `_log.json` next to each one records the text and settings used.
 
-**How fast is it?** On a CPU without a graphics card, expect roughly **25 to 55 seconds of work per second of audio**: a 1-minute script takes about 30 minutes, a 10-minute script about 5 hours. Loading the model adds 1 to 2 minutes. Times shown before your first job are a guess; after that, Voice Lab measures your PC and uses that. Long jobs run in the background, so you can close the window; `voicelab status` shows progress. If the PC restarts, run `voicelab resume`: finished paragraphs are kept.
+**How fast is it?** On a CPU without a graphics card, expect roughly **25 to 55 seconds of work per second of audio**: a 1-minute script takes about 30 minutes, a 10-minute script about 5 hours. Loading the model adds 1 to 3 minutes. Times shown before your first job are a guess; after that, Voice Lab measures your PC and uses that. Long jobs run in the background, so you can close the window; `voicelab status` shows progress. If the PC restarts, run `voicelab resume`: finished paragraphs are kept.
 
 ## 6. Writing text for it
 

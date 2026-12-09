@@ -14,9 +14,14 @@ from pathlib import Path
 INSTALL = Path(__file__).resolve().parents[1]
 os.environ.setdefault("HF_HOME", str(INSTALL / "models"))
 os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
+os.environ.setdefault("HF_HUB_OFFLINE", "1")   # the weights are on disk: no network, no HF warnings
+os.environ.setdefault("TQDM_DISABLE", "1")     # Chatterbox's per-step progress bar; we print per part
 
 # pyloudnorm warns about peaks before the limiter runs; the limiter handles them.
 warnings.filterwarnings("ignore", message="Possible clipped samples")
+# Library deprecation notices mean nothing to users.
+warnings.filterwarnings("ignore", category=FutureWarning)
+warnings.filterwarnings("ignore", category=DeprecationWarning)
 
 import numpy as np  # noqa: E402
 import pyloudnorm as pyln  # noqa: E402
@@ -59,9 +64,14 @@ def download_weights() -> None:
 
 
 def load_model(threads: int | None = None):
-    """Load Chatterbox once (about 1 to 2 minutes on a CPU). Returns (model, device, seconds)."""
+    """Load Chatterbox once (about 1 to 3 minutes on a CPU). Returns (model, device, seconds)."""
     device = "cuda" if torch.cuda.is_available() else "cpu"
     torch.set_num_threads(threads or os.cpu_count() or 4)
+    try:
+        from transformers.utils import logging as hf_logging
+        hf_logging.set_verbosity_error()
+    except Exception:
+        pass
     from chatterbox.tts import ChatterboxTTS
     t0 = time.perf_counter()
     model = ChatterboxTTS.from_pretrained(device=device)

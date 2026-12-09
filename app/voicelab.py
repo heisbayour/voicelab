@@ -328,7 +328,7 @@ def unfinished(kind: str, target: str):
 
 class Engine:
     def __init__(self, threads: int):
-        print("Loading the voice model (1 to 2 minutes)...", flush=True)
+        print("Loading the voice model (1 to 3 minutes)...", flush=True)
         import engine  # torch + Chatterbox, slow to import
         self.g = engine
         self.model, self.device, secs = engine.load_model(threads or None)
@@ -794,7 +794,7 @@ def vtuple(v: str):
 
 def install_info() -> dict:
     try:
-        return json.loads(INSTALL_INFO.read_text(encoding="utf-8"))
+        return json.loads(INSTALL_INFO.read_text(encoding="utf-8-sig"))  # PowerShell 5.1 writes a BOM
     except (OSError, ValueError):
         return {}
 

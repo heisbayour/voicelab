@@ -18,20 +18,30 @@ It is built on Chatterbox, an open-source voice model by Resemble AI (MIT licenc
 - 8 GB of RAM or more.
 - A microphone (a headset or USB mic is better than a laptop's built-in mic), or a recording of yourself made with any app.
 - Python 3.10 to 3.13. If you don't have it, the installer offers to install it.
+- Git for Windows (https://git-scm.com/download/win) and a GitHub account with access to the Voice Lab repo (the owner invites you). Git is how you get updates.
 
 ## 3. Install
 
-1. Unzip the Voice Lab folder somewhere, for example your Downloads folder.
-2. Open the folder, click the address bar, type `powershell` and press Enter. A blue or black window opens in that folder.
-3. Paste this line and press Enter:
+1. Accept the GitHub invitation from the owner (it comes by email).
+2. Open PowerShell (Start, type `powershell`, Enter) and get the code. The first time, Git asks you to sign in to GitHub in your browser:
+
+```
+cd $HOME
+git clone https://github.com/heisbayour/voicelab
+cd voicelab
+```
+
+3. Run the installer:
 
 ```
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
 4. The installer checks Python and ffmpeg, then **shows how much it will download** and asks before it starts. Type `Y` and press Enter.
-5. Wait. On a normal home connection it takes 10 to 30 minutes, mostly for the 3.2 GB voice model. If the connection drops, run the same line again: it carries on.
+5. Wait. On a normal home connection it takes 10 to 30 minutes, mostly for the 3.2 GB voice model, which comes straight from Hugging Face (Resemble AI's official copy). If the download is interrupted, it retries by itself; if it still stops, run the same line again and it carries on where it stopped.
 6. When it says "Voice Lab is installed", **close the window and open a new one** (so Windows sees the new `voicelab` command).
+
+Keep the `voicelab` folder you cloned: updates come through it.
 
 Where things go:
 
@@ -40,7 +50,15 @@ Where things go:
 | `%LOCALAPPDATA%\VoiceLab` | The program, its own Python, the voice model, this guide |
 | `Documents`-style workspace: `C:\Users\<you>\VoiceLab` | Your reference clips, outputs, settings and pronunciation list |
 
-**Update:** unzip the new version and run the install line again. Your workspace is never touched.
+### Updates
+
+Once a day at most, Voice Lab quietly checks for a new release (it skips the check if you're offline). When there is one, you'll see:
+
+```
+Update available: 0.1.0 -> 0.2.0. Run: voicelab update
+```
+
+Run `voicelab update`. It shows what's new, then installs the new program files and any changed packages, usually in under a minute. It **never downloads the voice model again** and never touches your workspace. Wait for background jobs to finish first. `voicelab version` shows which version you have.
 
 ## 4. First run: `voicelab setup`
 
@@ -80,6 +98,8 @@ The clip is saved as `references\ref_001.wav` in your workspace and becomes your
 | `voicelab resume` | Restarts jobs that stopped part-way (after a restart or a crash) |
 | `voicelab set <key> <value>` | Changes a setting (section 7) |
 | `voicelab guide` | Opens this guide |
+| `voicelab update` | Installs the newest release (section 3) |
+| `voicelab version` | Your version and where it was installed from |
 | `voicelab help` | The command list |
 
 Outputs go to `VoiceLab\outputs\<date>\` in your workspace, as 48 kHz, 24-bit WAV files at YouTube loudness (-14 LUFS). A `_log.json` next to each one records the text and settings used.
@@ -134,6 +154,8 @@ Change with `voicelab set <key> <value>`. See them all with `voicelab help`.
 | `voicelab` is not recognised | Open a new terminal window after installing. Still not found: run `%LOCALAPPDATA%\VoiceLab\bin\voicelab.cmd` directly |
 | "running scripts is disabled" during install | Use the full line in section 3, with `-ExecutionPolicy Bypass` |
 | The download stopped | Run the install line again; it continues |
+| `voicelab update` says it can't reach the repo | Check your connection, then sign in again: `git -C $HOME\voicelab fetch` in PowerShell |
+| "wasn't installed from a git clone" | Follow section 3 from step 2, then run install.ps1 from the clone; your voice and the model are kept |
 | "No microphone found" | Check Windows sound settings, or record with any app and use `voicelab setup --import` |
 | The clip keeps failing the noise check | Record at night, turn off fans, or use a headset mic |
 | It sounds nothing like you | New reference: calmer, closer to the mic, quieter room, 15 to 20 s |
@@ -143,7 +165,7 @@ Change with `voicelab set <key> <value>`. See them all with `voicelab help`.
 
 ## 9. Uninstall
 
-1. Delete the `%LOCALAPPDATA%\VoiceLab` folder (program, Python and model).
+1. Delete the `%LOCALAPPDATA%\VoiceLab` folder (program, Python and model) and the `voicelab` folder you cloned.
 2. Remove `%LOCALAPPDATA%\VoiceLab\bin` from your user PATH (Start, type "environment variables", Edit the user `Path`).
 3. Your recordings and outputs are in `C:\Users\<you>\VoiceLab`. Keep or delete them.
 

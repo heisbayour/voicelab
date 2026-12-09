@@ -4,7 +4,7 @@ Speak any text in your own voice, on your own Windows PC. Built on Chatterbox TT
 
 ## Install
 
-Unzip the folder, open PowerShell in it, then:
+Clone the repo (`git clone https://github.com/heisbayour/voicelab`), open PowerShell in it, then:
 
 ```
 powershell -ExecutionPolicy Bypass -File .\install.ps1
@@ -16,7 +16,7 @@ Full instructions: **GUIDE.pdf** (same as GUIDE.md). Own voice only: see section
 
 ## Commands
 
-`voicelab setup | say | file | script | preview | status | resume | set | guide | help`
+`voicelab setup | say | file | script | preview | status | resume | set | guide | update | version | help`
 
 ## What's in this folder
 
@@ -28,6 +28,8 @@ Full instructions: **GUIDE.pdf** (same as GUIDE.md). Own voice only: see section
 | `REFERENCE-PASSAGE.txt` | The passage people read for their reference clip |
 | `requirements.txt` | Packages installed after CPU PyTorch 2.6.0 |
 | `THIRD-PARTY-NOTICES.md` | MIT licences for Chatterbox and Perth |
-| `VERSION` | Release number, shown by `voicelab status` |
+| `VERSION`, `CHANGELOG.md` | Release number (must match the git tag) and what changed |
+| `RELEASING.md` | For the owner: how to bump, tag and push a release, and what users see |
+| `app/fetch_weights.py` | Downloads the weights from Hugging Face with retries (never from this repo) |
 
 No audio, weights or personal paths belong in this repo (see `.gitignore`).

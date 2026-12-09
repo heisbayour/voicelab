@@ -5,7 +5,7 @@
     voicelab file <path.txt>             speak a text file (background)
     voicelab script <path.txt|.md>       speak a script section by section (background)
     voicelab preview <path.txt|.md>      show exactly what will be spoken, with times
-    voicelab status | resume | set | guide | help
+    voicelab status | resume | set | guide | update | version | help
 
 Your files (references, outputs, jobs, settings) live in the workspace, ~/VoiceLab by
 default (VOICELAB_WORKSPACE). The program and model weights live in the install folder.
@@ -778,6 +778,118 @@ def cmd_set(a):
     print(f"{key}: {old} -> {value}")
 
 
+# ---------- versions and updates ----------
+# Releases are git tags vX.Y.Z on the Voice Lab repo. The installer records the git clone it
+# was run from in install.json; updates come from that clone, with the user's own GitHub login.
+
+INSTALL_INFO = INSTALL / "install.json"
+UPDATE_CACHE = INSTALL / "update-check.json"
+CHECK_EVERY = 24 * 3600
+
+
+def vtuple(v: str):
+    m = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)", v.strip())
+    return tuple(map(int, m.groups())) if m else None
+
+
+def install_info() -> dict:
+    try:
+        return json.loads(INSTALL_INFO.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def source_clone():
+    src = install_info().get("source")
+    return Path(src) if src and (Path(src) / ".git").exists() else None
+
+
+def git(src: Path, *args, timeout=20):
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never")
+    return subprocess.run(["git", "-C", str(src), *args], capture_output=True, text=True,
+                          timeout=timeout, env=env, stdin=subprocess.DEVNULL)
+
+
+def latest_tag(src: Path, timeout=8):
+    """Highest vX.Y.Z tag on the remote, or None (offline, not signed in, no git)."""
+    try:
+        r = git(src, "ls-remote", "--tags", "--refs", "origin", timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if r.returncode:
+        return None
+    tags = [line.rsplit("/", 1)[-1] for line in r.stdout.splitlines()]
+    tags = [t for t in tags if vtuple(t)]
+    return max(tags, key=vtuple) if tags else None
+
+
+def check_for_update() -> None:
+    """At most once a day, quietly: tell the user when a newer release is tagged."""
+    if os.environ.get("VOICELAB_NO_UPDATE_CHECK") or not vtuple(VERSION):
+        return
+    try:
+        cache = json.loads(UPDATE_CACHE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        cache = {}
+    if time.time() - cache.get("checked", 0) > CHECK_EVERY:
+        src = source_clone()
+        tag = latest_tag(src) if src else None
+        cache = {"checked": time.time(), "latest": tag or cache.get("latest")}
+        try:
+            save_json(UPDATE_CACHE, cache)
+        except OSError:
+            return
+    latest = cache.get("latest")
+    if latest and vtuple(latest) and vtuple(latest) > vtuple(VERSION):
+        print(f"Update available: {VERSION} -> {latest.lstrip('v')}. Run: voicelab update\n")
+
+
+def cmd_update(a):
+    src = source_clone()
+    if not src:
+        sys.exit("This copy wasn't installed from a git clone, so it can't update itself.\n"
+                 "Clone the repo (git clone https://github.com/heisbayour/voicelab), then run\n"
+                 "install.ps1 from that folder once. Your workspace and the model are kept.")
+    if worker_pid():
+        sys.exit("A background job is running. Wait for it (voicelab status), then update.")
+    print(f"Voice Lab {VERSION}. Checking {src} for a newer release...")
+    try:
+        r = git(src, "fetch", "--tags", "--quiet", "origin", timeout=120)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        sys.exit(f"Couldn't reach the repo ({e}). Check your connection and try again.")
+    if r.returncode:
+        sys.exit("Couldn't reach the repo. Check your connection and that you're signed in to GitHub\n"
+                 f"(git said: {r.stderr.strip()[-300:]})")
+    tags = [t for t in git(src, "tag", "--list", "v*").stdout.split() if vtuple(t)]
+    latest = max(tags, key=vtuple) if tags else None
+    save_json(UPDATE_CACHE, {"checked": time.time(), "latest": latest})
+    if not latest or (vtuple(VERSION) and vtuple(latest) <= vtuple(VERSION) and not a.force):
+        print("You have the latest version.")
+        return
+    if git(src, "status", "--porcelain", "--untracked-files=no").stdout.strip():
+        sys.exit(f"Files in {src} were changed by hand. Undo those changes (git -C \"{src}\" checkout .) and try again.")
+    if vtuple(VERSION):
+        notes = git(src, "log", "--oneline", f"v{VERSION}..{latest}").stdout.strip()
+        if notes:
+            print("What's new:\n  " + "\n  ".join(notes.splitlines()))
+    r = git(src, "-c", "advice.detachedHead=false", "checkout", "--quiet", latest)
+    if r.returncode:
+        sys.exit(f"Couldn't switch to {latest}: {r.stderr.strip()[-300:]}")
+    print(f"\nInstalling {latest}: program files and any changed packages. The voice model is not downloaded again.\n")
+    ps = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(src / "install.ps1"),
+          "-Update", "-InstallDir", str(INSTALL), "-Workspace", str(WS)]
+    if install_info().get("no_path"):
+        ps.append("-NoPath")
+    sys.exit(subprocess.run(ps).returncode)
+
+
+def cmd_version(_a):
+    print(f"Voice Lab {VERSION}")
+    src = source_clone()
+    print(f"Installed from: {src or install_info().get('source') or 'unknown'}")
+    print(f"Program: {INSTALL}\nWorkspace: {WS}")
+
+
 def cmd_guide(_a):
     if not GUIDE.exists():
         sys.exit(f"Guide not found: {GUIDE}")
@@ -808,6 +920,8 @@ def cmd_help(_a=None):
   voicelab resume                        restart jobs that stopped part-way
   voicelab set <key> <value>             change a setting (voicelab set cfg 0.3)
   voicelab guide                         open the user guide (PDF)
+  voicelab update                        install the newest release (code and changed packages only)
+  voicelab version                       this version and where it was installed from
   voicelab help                          this help
 
 -t N = takes, -p P = preset (calm, default, lively). file and script run in the
@@ -865,11 +979,18 @@ def main() -> int:
     st.add_argument("value")
     st.set_defaults(fn=cmd_set)
     sub.add_parser("guide").set_defaults(fn=cmd_guide)
+    up = sub.add_parser("update", add_help=False)
+    up.add_argument("--force", action="store_true")
+    up.set_defaults(fn=cmd_update)
+    sub.add_parser("version").set_defaults(fn=cmd_version)
     sub.add_parser("help").set_defaults(fn=cmd_help)
     if len(sys.argv) == 1 or sys.argv[1] in ("-h", "--help", "/?"):
+        check_for_update()
         cmd_help()
         return 0
     a = p.parse_args()
+    if a.cmd not in ("update", "version"):
+        check_for_update()
     a.fn(a)
     return 0
 

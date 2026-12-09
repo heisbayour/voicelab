@@ -9,3 +9,10 @@ models/
 __pycache__/
 *.pyc
 dev/_test*/
+# Model weights come from Hugging Face on each user's PC, never from this repo
+*.safetensors
+*.pt
+*.pth
+*.bin
+*.ckpt
+*.onnx

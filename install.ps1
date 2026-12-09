@@ -11,19 +11,24 @@ What it does, in order:
   4. Makes a private Python environment and installs CPU PyTorch and Chatterbox into it.
   5. Copies the program, guide and reading passage, downloads the Chatterbox weights.
   6. Adds the "voicelab" command to your PATH.
-Run it again to update or repair. Your workspace (voice, outputs) is never touched.
+Run it again to repair. Your workspace (voice, outputs) is never touched.
+The weights come straight from Hugging Face to this PC (never from the Voice Lab repo),
+once; updates never download them again.
 
 Options:
   -InstallDir <path>   program, Python environment and weights (default %LOCALAPPDATA%\VoiceLab)
   -Workspace <path>    your files: reference clip, outputs, settings (default ~\VoiceLab)
   -Yes                 don't ask, answer yes
   -NoPath              don't add voicelab to PATH (for tests)
+  -Update              used by "voicelab update": new program files and changed packages only,
+                       no questions, no Python/ffmpeg changes, never the weights
 #>
 param(
     [string]$InstallDir = (Join-Path $env:LOCALAPPDATA "VoiceLab"),
     [string]$Workspace = (Join-Path $HOME "VoiceLab"),
     [switch]$Yes,
-    [switch]$NoPath
+    [switch]$NoPath,
+    [switch]$Update
 )
 
 $ErrorActionPreference = "Stop"
@@ -34,7 +39,7 @@ $TorchIndex = "https://download.pytorch.org/whl/cpu"
 $Weights = @("ve.safetensors", "t3_cfg.safetensors", "s3gen.safetensors", "tokenizer.json", "conds.pt")
 # Measured on a clean install (see GUIDE): torch CPU wheels, then everything else.
 $TorchGB = 0.21
-$PackagesGB = 0.45
+$PackagesGB = 0.25
 $VenvDiskGB = 1.9
 
 function Say([string]$msg) { Write-Host $msg }
@@ -67,6 +72,15 @@ Write-Host "Voice Lab $Version installer" -ForegroundColor Yellow
 Say "Program and weights: $InstallDir"
 Say "Your files:          $Workspace"
 
+$Venv = Join-Path $InstallDir "venv"
+$VenvPy = Join-Path $Venv "Scripts\python.exe"
+$ModelsDir = Join-Path $InstallDir "models"
+if ($Update) {
+    if (-not (Test-Path $VenvPy)) { Fail "No Voice Lab install in $InstallDir to update. Run install.ps1 without -Update." }
+    $Yes = $true
+    Step "Updating to ${Version}: program files and changed packages only (the voice model is kept)"
+} else {
+
 # ---------- 1. Python ----------
 Step "Checking Python (3.10 to 3.13)"
 function Find-Python {
@@ -92,8 +106,6 @@ function Find-Python {
 }
 $NeedPython = $false
 $Python = $null
-$Venv = Join-Path $InstallDir "venv"
-$VenvPy = Join-Path $Venv "Scripts\python.exe"
 if (Test-Path $VenvPy) {
     Say "Found the Voice Lab Python environment from an earlier install: it will be updated."
 } else {
@@ -120,7 +132,6 @@ if (($NeedPython -or $NeedFfmpeg) -and -not $HasWinget) {
 
 # ---------- 3. Download size ----------
 Step "Working out the download size"
-$ModelsDir = Join-Path $InstallDir "models"
 $CachedWeights = Get-ChildItem -Path (Join-Path $ModelsDir "hub\models--ResembleAI--chatterbox\snapshots") -Recurse -File -ErrorAction SilentlyContinue |
     Where-Object { $Weights -contains $_.Name }
 $WeightsGB = 0.0
@@ -169,6 +180,7 @@ if ($NeedFfmpeg) {
     if (Get-Command ffmpeg -ErrorAction SilentlyContinue) { Say "ffmpeg ready." }
     else { Say "ffmpeg didn't install. Voice Lab still works; import WAV or FLAC files." }
 }
+}  # end of the first-install checks
 
 # ---------- 4. Python environment ----------
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
@@ -177,7 +189,9 @@ if (-not (Test-Path $VenvPy)) {
     Invoke-Native $Python.Exe @("-m", "venv", $Venv) "Making the Python environment"
 }
 Step "Installing PyTorch $TorchVersion (CPU)"
-Invoke-Native $VenvPy @("-m", "pip", "install", "--disable-pip-version-check", "--upgrade", "pip") "Updating pip"
+if (-not $Update) {
+    Invoke-Native $VenvPy @("-m", "pip", "install", "--disable-pip-version-check", "--upgrade", "pip") "Updating pip"
+}
 Invoke-Native $VenvPy @("-m", "pip", "install", "--disable-pip-version-check",
     "torch==$TorchVersion", "torchaudio==$TorchVersion", "--index-url", $TorchIndex) "Installing PyTorch"
 Step "Installing Chatterbox and the audio packages"
@@ -195,11 +209,23 @@ foreach ($f in "VERSION", "GUIDE.pdf", "REFERENCE-PASSAGE.txt", "LICENSE", "THIR
     if (Test-Path $p) { Copy-Item $p $InstallDir -Force } else { Say "Missing from the download: $f" }
 }
 
-Step "Downloading the Chatterbox weights (about $WeightsGB GB, resumes if stopped)"
-$env:HF_HOME = $ModelsDir
-$env:HF_HUB_DISABLE_SYMLINKS_WARNING = "1"
-$names = ($Weights | ForEach-Object { "'$_'" }) -join ", "
-Invoke-Native $VenvPy @("-c", "from huggingface_hub import hf_hub_download as d; [(d('ResembleAI/chatterbox', f), print('  ok', f)) for f in [$names]]") "Downloading the weights"
+if (-not $Update) {
+    Step "Downloading the Chatterbox weights from Hugging Face (about $WeightsGB GB, resumes if stopped)"
+    $env:HF_HOME = $ModelsDir
+    $env:HF_HUB_DISABLE_SYMLINKS_WARNING = "1"
+    Invoke-Native $VenvPy @((Join-Path $App "fetch_weights.py")) "Downloading the weights"
+}
+
+# Where this install came from, so "voicelab update" can fetch new releases from that git clone.
+$Info = [ordered]@{
+    version = $Version; source = $Src; workspace = $Workspace; no_path = [bool]$NoPath
+    installed = (Get-Date -Format "yyyy-MM-ddTHH:mm:ss"); from_git = (Test-Path (Join-Path $Src ".git"))
+}
+$Info | ConvertTo-Json | Set-Content -Path (Join-Path $InstallDir "install.json") -Encoding UTF8
+Remove-Item (Join-Path $InstallDir "update-check.json") -ErrorAction SilentlyContinue
+if (-not $Info.from_git) {
+    Say "Note: this folder isn't a git clone, so 'voicelab update' won't work. See GUIDE section 3."
+}
 
 # ---------- 6. The voicelab command ----------
 Step "Adding the voicelab command"
@@ -230,6 +256,8 @@ Invoke-Native $VenvPy @("-c", "import chatterbox.tts, sounddevice, soundfile, py
 if ($LASTEXITCODE -ne 0) { Fail "voicelab didn't start." }
 
 Write-Host ""
+Write-Host ""
+if ($Update) { Write-Host "Voice Lab is updated to $Version." -ForegroundColor Green; exit 0 }
 Write-Host "Voice Lab $Version is installed." -ForegroundColor Green
 if ($NoPath) {
     Say "Run it with: & `"$Bin\voicelab.cmd`" setup"

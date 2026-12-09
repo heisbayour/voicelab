@@ -108,6 +108,19 @@ def trim(x: np.ndarray) -> tuple[np.ndarray, list[str]]:
     return x, notes
 
 
+def clipped_runs(x: np.ndarray) -> int:
+    """Samples in flat tops: 3 or more samples in a row stuck at the loudest level.
+    (Decoded MP3s can overshoot 0 dB without clipping; those peaks aren't flat.)"""
+    a = np.abs(x.astype(np.float64))
+    top = a.max(initial=0.0)
+    if top < 0.5:
+        return 0
+    flat = (a >= top * 0.999) & (np.abs(np.diff(a, prepend=0.0)) < 1e-4 * max(top, 1e-9) + 1e-7)
+    hits = flat[1:] & flat[:-1]
+    run = np.convolve(hits.astype(int), [1, 1], "valid") == 2  # three in a row
+    return int(run.sum())
+
+
 def check(x: np.ndarray) -> list[tuple[str, str]]:
     """[(level, message)], level is ok, warn or fail."""
     out = []
@@ -120,7 +133,7 @@ def check(x: np.ndarray) -> list[tuple[str, str]]:
         out.append(("ok", f"Length {secs:.1f} s"))
     if secs == 0:
         return out
-    clipped = int(np.sum(np.abs(x) >= 0.999))
+    clipped = clipped_runs(x)
     if clipped > 20:
         out.append(("fail", f"Clipping: {clipped} samples hit the top. Turn the mic gain down or sit further back."))
     elif clipped:

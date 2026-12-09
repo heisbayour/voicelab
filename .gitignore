@@ -1,0 +1,11 @@
+# Never commit audio, weights or environments
+*.wav
+*.mp3
+*.m4a
+*.flac
+*.ogg
+venv/
+models/
+__pycache__/
+*.pyc
+dev/_test*/
